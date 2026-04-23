@@ -1,0 +1,161 @@
+#include <AFMotor.h>
+#include <Servo.h>
+
+// Motors
+AF_DCMotor motorL(2);
+AF_DCMotor motorR(1);
+
+// Ultrasonic
+#define TRIG A0
+#define ECHO A1
+
+// IR Sensors
+#define LEFT_SENSOR A4
+#define RIGHT_SENSOR A5
+
+// Mode Switch
+#define MODE_SWITCH 2   // Connect switch here
+
+// Settings
+const int distanceThreshold = 20;
+const int robotSpeed = 220;
+const int servoCenter = 55;
+
+Servo lookServo;
+
+void setup() {
+  // Motor speed
+  motorL.setSpeed(robotSpeed);
+  motorR.setSpeed(robotSpeed);
+
+  // Ultrasonic
+  pinMode(TRIG, OUTPUT);
+  pinMode(ECHO, INPUT);
+
+  // IR sensors
+  pinMode(LEFT_SENSOR, INPUT);
+  pinMode(RIGHT_SENSOR, INPUT);
+
+  // Mode switch
+  pinMode(MODE_SWITCH, INPUT_PULLUP);
+
+  // Servo
+  lookServo.attach(10);
+  lookServo.write(servoCenter);
+
+  Serial.begin(9600);
+  Serial.println("Robot Ready!");
+  delay(2000);
+}
+
+void loop() {
+
+  int mode = digitalRead(MODE_SWITCH);
+
+  if (mode == HIGH) {
+    obstacleMode();
+  } else {
+    lineFollowerMode();
+  }
+}
+
+// ================= OBSTACLE MODE =================
+void obstacleMode() {
+  int distance = getDistance();
+
+  if (distance > 0 && distance < distanceThreshold) {
+    Serial.println("Obstacle!");
+
+    stopMotors();
+
+    // Scan left
+    lookServo.write(110);
+    delay(500);
+    int leftDist = getDistance();
+
+    // Scan right
+    lookServo.write(0);
+    delay(500);
+    int rightDist = getDistance();
+
+    lookServo.write(servoCenter);
+    delay(300);
+
+    if (leftDist > rightDist) {
+      spinLeft();
+    } else {
+      spinRight();
+    }
+
+    delay(700);
+    stopMotors();
+    delay(200);
+  } else {
+    forward();
+  }
+}
+
+// ================= LINE FOLLOWER MODE =================
+void lineFollowerMode() {
+  int left = digitalRead(LEFT_SENSOR);
+  int right = digitalRead(RIGHT_SENSOR);
+
+  if (left == 0 && right == 0) {
+    forward();
+  }
+  else if (left == 1 && right == 0) {
+    leftTurn();
+  }
+  else if (left == 0 && right == 1) {
+    rightTurn();
+  }
+  else {
+    stopMotors();
+  }
+}
+
+// ================= SENSOR =================
+int getDistance() {
+  digitalWrite(TRIG, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG, LOW);
+
+  long duration = pulseIn(ECHO, HIGH, 30000);
+  int cm = duration * 0.034 / 2;
+
+  if (cm <= 0) return 400;
+  return cm;
+}
+
+// ================= MOVEMENT =================
+void forward() {
+  motorL.run(FORWARD);
+  motorR.run(FORWARD);
+}
+
+void stopMotors() {
+  motorL.run(RELEASE);
+  motorR.run(RELEASE);
+}
+
+void spinLeft() {
+  motorL.run(BACKWARD);
+  motorR.run(FORWARD);
+}
+
+void spinRight() {
+  motorL.run(FORWARD);
+  motorR.run(BACKWARD);
+}
+
+void leftTurn() {
+  motorL.run(RELEASE);
+  motorR.run(FORWARD);
+}
+
+void rightTurn() {
+  motorL.run(FORWARD);
+  motorR.run(RELEASE);
+}
